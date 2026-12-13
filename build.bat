@@ -101,7 +101,9 @@ if "%RESTART_NEEDED%"=="1" (
 :: ============================================================
 echo.
 echo === Locating pillow_heif package dir ===
-for /f "delims=" %%i in ('python -c "import pillow_heif, os; print(os.path.dirname(pillow_heif.__file__))"') do set HEIF_DIR=%%i
+python -c "import pillow_heif, os; open('_heif_path.tmp','w').write(os.path.dirname(pillow_heif.__file__))"
+set /p HEIF_DIR=<_heif_path.tmp
+del _heif_path.tmp
 if "%HEIF_DIR%"=="" (
     echo ERROR: Could not locate pillow_heif package directory.
     pause & exit /b 1
@@ -112,7 +114,7 @@ echo.
 echo === Building heic2jpg.exe ===
 set PROJECT_DIR=%~dp0
 set PROJECT_DIR=%PROJECT_DIR:~0,-1%
-python -m PyInstaller --onefile --noconsole --name heic2jpg --distpath "%PROJECT_DIR%" --workpath "%PROJECT_DIR%\build_tmp" --specpath "%PROJECT_DIR%\build_tmp" --add-data "%HEIF_DIR%:pillow_heif" "%PROJECT_DIR%\src\main.py"
+python -m PyInstaller --onefile --noconsole --name heic2jpg --distpath "%PROJECT_DIR%" --workpath "%PROJECT_DIR%\build_tmp" --specpath "%PROJECT_DIR%\build_tmp" --add-data "%HEIF_DIR%:pillow_heif" --hidden-import tkinter --hidden-import tkinter.ttk --collect-all tkinter "%PROJECT_DIR%\src\main.py"
 if errorlevel 1 (
     echo.
     echo ERROR: PyInstaller build failed. See output above.
@@ -123,5 +125,4 @@ echo.
 echo ============================================================
 echo  Done!  heic2jpg.exe is ready in this folder.
 echo ============================================================
-pause
 endlocal

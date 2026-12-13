@@ -1,30 +1,43 @@
 import os
 from collections import defaultdict
 
-HEIC_EXTS = {".heic", ".heif"}
+# All image formats we process
+IMAGE_EXTS = {".heic", ".heif", ".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".tif", ".webp"}
 OUTPUT_SUBFOLDER = "_converted"
 
 
-def scan(root: str) -> dict[str, list[tuple[str, str]]]:
+def scan(root: str) -> tuple[list[tuple[str, str]], int]:
     """
-    Recursively find HEIC/HEIF files under root.
+    Recursively find all images under root, skipping _converted folders.
 
-    Returns a dict mapping each source directory to a list of
-    (source_file_path, output_file_path) tuples.
+    For each source image, the output path is <src_dir>/_converted/<stem>_conv.jpg.
+    If that output already exists it is counted as already_done and excluded from
+    the returned work list.
+
+    Returns:
+        work   - list of (src_path, dst_path) that still need converting
+        already_done - count of files whose _conv.jpg already exists
     """
-    groups: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    work: list[tuple[str, str]] = []
+    already_done = 0
 
-    for dirpath, _, filenames in os.walk(root):
-        # Skip output subfolders we may have created previously
-        if os.path.basename(dirpath) == OUTPUT_SUBFOLDER:
+    for dirpath, dirnames, filenames in os.walk(root):
+        # Prune _converted dirs so os.walk never descends into them
+        dirnames[:] = [d for d in dirnames if d != OUTPUT_SUBFOLDER]
+
+        images = [f for f in filenames if os.path.splitext(f)[1].lower() in IMAGE_EXTS]
+        if not images:
             continue
 
-        for fname in filenames:
-            if os.path.splitext(fname)[1].lower() in HEIC_EXTS:
-                src = os.path.join(dirpath, fname)
-                stem = os.path.splitext(fname)[0]
-                out_dir = os.path.join(dirpath, OUTPUT_SUBFOLDER)
-                dst = os.path.join(out_dir, f"{stem}_conv.jpg")
-                groups[dirpath].append((src, dst))
+        out_dir = os.path.join(dirpath, OUTPUT_SUBFOLDER)
 
-    return dict(groups)
+        for fname in images:
+            stem = os.path.splitext(fname)[0]
+            src = os.path.join(dirpath, fname)
+            dst = os.path.join(out_dir, f"{stem}_conv.jpg")
+            if os.path.exists(dst):
+                already_done += 1
+            else:
+                work.append((src, dst))
+
+    return work, already_done

@@ -8,58 +8,56 @@ MAX_WIDTH = 576
 MAX_HEIGHT = 768
 
 
+def _to_rgb(img: Image.Image) -> Image.Image:
+    if img.mode in ("RGBA", "LA", "P"):
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        if img.mode == "P":
+            img = img.convert("RGBA")
+        mask = img.split()[-1] if img.mode in ("RGBA", "LA") else None
+        bg.paste(img, mask=mask)
+        return bg
+    return img.convert("RGB")
+
+
 def _fit_size(w: int, h: int) -> tuple[int, int]:
-    """Return (w, h) scaled to fit within MAX_WIDTH x MAX_HEIGHT, no upscale."""
     if w <= MAX_WIDTH and h <= MAX_HEIGHT:
         return w, h
     scale = min(MAX_WIDTH / w, MAX_HEIGHT / h)
     return int(w * scale), int(h * scale)
 
 
-def convert(src: str, dst: str) -> None:
-    """Convert a single HEIC/HEIF file to JPEG. Raises on failure."""
+def convert_one(src: str, dst: str) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-
     with Image.open(src) as img:
         img = ImageOps.exif_transpose(img)
-
-        # Composite transparency onto white before converting to RGB
-        if img.mode in ("RGBA", "LA", "P"):
-            bg = Image.new("RGB", img.size, (255, 255, 255))
-            if img.mode == "P":
-                img = img.convert("RGBA")
-            bg.paste(img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None)
-            img = bg
-        else:
-            img = img.convert("RGB")
-
+        img = _to_rgb(img)
         new_size = _fit_size(*img.size)
         if new_size != img.size:
             img = img.resize(new_size, Image.LANCZOS)
-
         img.save(dst, "JPEG", quality=90)
 
 
-def convert_all(groups: dict) -> tuple[int, int, int, list[tuple[str, str]]]:
+def convert_all(
+    work: list[tuple[str, str]],
+    on_progress=None,          # callable(current: int, total: int, src: str)
+) -> tuple[int, list[tuple[str, str]]]:
     """
-    Convert all files in groups dict.
+    Convert all (src, dst) pairs in work.
 
-    Returns (found, converted, skipped, errors) where errors is a list of
-    (src_path, error_message) tuples.
+    Calls on_progress(i, total, src) after each file attempt.
+    Returns (converted_count, errors) where errors = [(src, message), ...].
     """
-    found = sum(len(v) for v in groups.values())
-    converted = skipped = 0
+    total = len(work)
+    converted = 0
     errors: list[tuple[str, str]] = []
 
-    for pairs in groups.values():
-        for src, dst in pairs:
-            if os.path.exists(dst):
-                skipped += 1
-                continue
-            try:
-                convert(src, dst)
-                converted += 1
-            except Exception as exc:
-                errors.append((src, str(exc)))
+    for i, (src, dst) in enumerate(work, 1):
+        try:
+            convert_one(src, dst)
+            converted += 1
+        except Exception as exc:
+            errors.append((src, str(exc)))
+        if on_progress:
+            on_progress(i, total, src)
 
-    return found, converted, skipped, errors
+    return converted, errors

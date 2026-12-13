@@ -1,0 +1,6 @@
+build_tmp/
+__pycache__/
+*.pyc
+heic2jpg.exe
+*.log
+_heif_path.tmp
